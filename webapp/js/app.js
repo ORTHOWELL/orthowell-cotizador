@@ -180,6 +180,13 @@ const App = (() => {
       }
     }
 
+    // Lista de productos por pedir a proveedores
+    if (_rol !== 'aliado' && typeof Restock !== 'undefined') {
+      Restock.init();
+      await Restock.pullRemote();
+      if (typeof renderRestock === 'function') renderRestock();
+    }
+
     // Generar número de cotización con iniciales del usuario y consecutivo del día
     const numEl = document.getElementById('num_cot');
     if (numEl && typeof generarNumeroCot === 'function') {
@@ -409,6 +416,7 @@ const App = (() => {
     if (tabs[0]) tabs[0].style.display = isAliado ? 'none' : '';
     if (tabs[2]) tabs[2].style.display = isAliado ? 'none' : '';
     if (tabs[3]) tabs[3].style.display = isAliado ? 'none' : ''; // aliado no ve Pedidos
+    if (tabs[4]) tabs[4].style.display = isAliado ? 'none' : ''; // ni Por pedir
     // Ocultar botón de sincronización manual para aliados (solo lectura)
     const btnSync = document.getElementById('btn-sync');
     if (btnSync) btnSync.style.display = isAliado ? 'none' : '';

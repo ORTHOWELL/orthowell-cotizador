@@ -40,7 +40,7 @@ function toast(msg, type = 'success') {
 
 // ── TABS ────────────────────────────────────────────────────────────
 function switchTab(t) {
-  ['cotizar','consulta','catalogo','pedidos'].forEach((n, i) => {
+  ['cotizar','consulta','catalogo','pedidos','restock'].forEach((n, i) => {
     const tab = document.querySelectorAll('.tab')[i];
     if (tab) tab.classList.toggle('active', n === t);
     const panel = document.getElementById('panel-' + n);
@@ -48,6 +48,7 @@ function switchTab(t) {
   });
   if (t === 'catalogo') renderCatalog();
   if (t === 'consulta') document.getElementById('consulta-input').focus();
+  if (t === 'restock' && typeof renderRestock === 'function') renderRestock();
   if (t === 'pedidos' && typeof renderOrdersList === 'function') renderOrdersList();
 }
 

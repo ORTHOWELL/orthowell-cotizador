@@ -24,6 +24,7 @@ const CONFIG = {
   USERS_SHEET:   'Usuarios',
   PROFILES_SHEET:'Perfiles',
   ORDERS_SHEET:  'Pedidos',
+  RESTOCK_SHEET: 'Reposicion',
   COTS_SHEET:    'Cotizaciones',
 
   // ─── GOOGLE DRIVE ───────────────────────────────────────────

@@ -86,6 +86,7 @@
   <div class="tab active" onclick="switchTab('consulta')">🔎 Consulta</div>
   <div class="tab" onclick="switchTab('catalogo')">📦 Catálogo</div>
   <div class="tab" onclick="switchTab('pedidos')">🛒 Pedidos</div>
+  <div class="tab" onclick="switchTab('restock')">📥 Por pedir</div>
 </div>
 
 <!-- ══ PANEL: COTIZAR ══════════════════════════════════════════════ -->
@@ -324,6 +325,61 @@
   </div>
 
 </div>
+</div>
+
+<!-- ══ PANEL: POR PEDIR (reposición a proveedores) ═════════════════ -->
+<div id="panel-restock" class="panel">
+<div class="container" style="max-width:1000px;padding-top:8px;">
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+    <input type="text" id="restock-search" placeholder="Buscar por nombre, referencia, marca o proveedor…" oninput="renderRestock()"
+      style="flex:1;min-width:200px;padding:8px 14px;border:1px solid var(--border);border-radius:8px;font-size:13px;font-family:inherit;">
+    <select id="restock-f-prov" onchange="renderRestock()" style="padding:8px 12px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:#fff;"></select>
+    <select id="restock-f-marca" onchange="renderRestock()" style="padding:8px 12px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:#fff;"></select>
+    <select id="restock-f-estado" onchange="renderRestock()" style="padding:8px 12px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:#fff;">
+      <option value="POR_PEDIR">Por pedir</option>
+      <option value="PEDIDO">Ya pedidos</option>
+      <option value="">Todos</option>
+    </select>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:14px;">
+    <span id="restock-count" style="font-size:12px;color:var(--muted);"></span>
+    <span style="display:flex;gap:8px;">
+      <button class="btn btn-sm btn-primary" onclick="abrirRestock(null,true)">+ Del catálogo</button>
+      <button class="btn btn-sm" onclick="abrirRestock()">+ Manual</button>
+    </span>
+  </div>
+  <div id="restock-list"></div>
+</div>
+</div>
+
+<div class="modal-overlay" id="modal-restock">
+  <div class="modal-box" style="max-width:520px;width:96vw;max-height:92vh;overflow-y:auto;">
+    <div class="modal-header">
+      <span id="rp-title">Agregar producto por pedir</span>
+      <button class="modal-close" onclick="cerrarRestock()">✕</button>
+    </div>
+    <div style="padding:0 20px 20px;">
+      <div id="rp-buscar-wrap" class="form-group" style="margin-top:14px;">
+        <label>Buscar en el catálogo (opcional)</label>
+        <input type="text" id="rp-buscar" placeholder="Nombre, referencia o marca…" oninput="restockBuscarCatalogo(this.value)" autocomplete="off"/>
+        <div id="rp-resultados"></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;">
+        <div class="form-group full"><label>Producto *</label><input type="text" id="rp-nombre" placeholder="Nombre del producto"/></div>
+        <div class="form-group"><label>Referencia</label><input type="text" id="rp-ref"/></div>
+        <div class="form-group"><label>Marca</label><input type="text" id="rp-marca" list="rp-marca-list"/><datalist id="rp-marca-list"></datalist></div>
+        <div class="form-group"><label>Proveedor</label><input type="text" id="rp-prov" list="rp-prov-list"/><datalist id="rp-prov-list"></datalist></div>
+        <div class="form-group"><label>Cantidad a pedir</label><input type="number" id="rp-cant" min="1" value="1"/></div>
+        <div class="form-group"><label>Situación</label>
+          <select id="rp-urg"><option value="AGOTADO">Agotado</option><option value="POCAS">Pocas unidades</option></select></div>
+        <div class="form-group"><label>Nota</label><input type="text" id="rp-nota" placeholder="Talla, color…"/></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+        <button class="btn btn-sm" onclick="cerrarRestock()">Cancelar</button>
+        <button class="btn btn-sm btn-primary" onclick="guardarRestock()">Guardar</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- ══ MODAL: NUEVA ORDEN ══════════════════════════════════════════ -->
@@ -811,6 +867,7 @@
 <script src="./js/cotizar.js"></script>
 <script src="./js/pdf.js"></script>
 <script src="./js/orders.js"></script>
+<script src="./js/restock.js"></script>
 <script src="./js/app.js"></script>
 
 <!-- ══ MODAL: ESCÁNER DE CÓDIGO DE BARRAS ══════════════════════════ -->

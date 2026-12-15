@@ -678,6 +678,40 @@ const Sync = (() => {
     );
   }
 
+  // ── REPOSICIÓN (productos por pedir a proveedores) ───────────────
+  async function loadRestock() {
+    if (CONFIG.SPREADSHEET_ID.startsWith('TODO')) return null;
+    const token = await Auth.ensureToken();
+    const r = await fetch(
+      `${SHEETS_BASE}/${CONFIG.SPREADSHEET_ID}/values/${CONFIG.RESTOCK_SHEET}!A:B`,
+      { headers: { Authorization: 'Bearer ' + token } }
+    );
+    if (r.status === 400 || r.status === 404) return null; // hoja aún no existe
+    if (!r.ok) throw new Error('restock ' + r.status);
+    const data = await r.json();
+    return (data.values || []).slice(1)
+      .filter(row => row[0] && row[1])
+      .map(row => { try { return JSON.parse(row[1]); } catch(e) { return null; } })
+      .filter(Boolean);
+  }
+
+  async function saveRestock(items) {
+    const token = await Auth.ensureToken();
+    const H = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
+    await fetch(`${SHEETS_BASE}/${CONFIG.SPREADSHEET_ID}:batchUpdate`, {
+      method: 'POST', headers: H,
+      body: JSON.stringify({ requests: [{ addSheet: { properties: { title: CONFIG.RESTOCK_SHEET } } }] })
+    }).catch(() => {});
+    const rows = [['ID', 'DATOS'], ...items.map(i => [i.id, JSON.stringify(i)])];
+    await fetch(`${SHEETS_BASE}/${CONFIG.SPREADSHEET_ID}/values/${CONFIG.RESTOCK_SHEET}:clear`,
+      { method: 'POST', headers: { Authorization: 'Bearer ' + token } });
+    const r = await fetch(
+      `${SHEETS_BASE}/${CONFIG.SPREADSHEET_ID}/values/${CONFIG.RESTOCK_SHEET}!A1?valueInputOption=RAW`,
+      { method: 'PUT', headers: H, body: JSON.stringify({ values: rows }) }
+    );
+    if (!r.ok) throw new Error('restock save ' + r.status);
+  }
+
   // ── COTIZACIONES ─────────────────────────────────────────────────
   async function loadCotizaciones() {
     if (CONFIG.SPREADSHEET_ID.startsWith('TODO')) return [];
@@ -763,6 +797,8 @@ const Sync = (() => {
     loadOrders,
     saveOrder,
     deleteOrder,
+    loadRestock,
+    saveRestock,
     loadCotizaciones,
     saveCotizacion,
     deleteCotizacion,
