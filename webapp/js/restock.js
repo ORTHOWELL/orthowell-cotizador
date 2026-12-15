@@ -259,3 +259,19 @@ function restockCopiar(n) {
     .then(() => toast('📋 Pedido copiado — pégalo en WhatsApp o correo', 'success'))
     .catch(() => prompt('Copia el pedido:', txt));
 }
+
+// Agregar con un solo toque desde la Consulta de producto
+function restockAgregarRapido(id) {
+  const p = Catalog.getById(id);
+  if (!p) return;
+  const dup = Restock.getAll().find(i => i.estado === 'POR_PEDIR' &&
+    ((i.catalogId && i.catalogId === p.id) || (i.ref && i.ref === p.ref && i.nombre === p.nombre)));
+  if (dup) { toast('Ya está en «Por pedir»', 'error'); return; }
+  const prev = Restock.getAll().find(i => i.proveedor && ((i.ref && i.ref === p.ref) || i.nombre === p.nombre));
+  Restock.add({
+    catalogId: p.id, nombre: p.nombre, ref: p.ref || '', marca: p.marca || '',
+    proveedor: prev ? prev.proveedor : '', cant: 1,
+    urgencia: (p.saldo || 0) > 0 ? 'POCAS' : 'AGOTADO',
+  }, _rpUser());
+  toast('📥 Agregado a «Por pedir»', 'success');
+}

@@ -675,6 +675,11 @@ function consultaMostrarDetalle(p, itemEl, autoSelect = false) {
                display:flex;align-items:center;justify-content:center;gap:6px;">
         <span>Ver más detalles</span><span>▼</span>
       </button>
+      ${!isAliado ? `<button onclick="restockAgregarRapido(${p.id})"
+        style="width:100%;margin-top:8px;padding:10px;border:1.5px solid var(--orange);border-radius:10px;
+               background:#fff;color:var(--orange);font-size:13px;font-weight:700;cursor:pointer;">
+        📥 Agregar a «Por pedir»
+      </button>` : ''}
 
       <!-- ── Datos secundarios (ocultos por defecto) ── -->
       <div id="consulta-extra" style="display:none;margin-top:8px;">
