@@ -165,6 +165,10 @@ const App = (() => {
       setSyncStatus('error', 'Usando caché');
     }
 
+    // Remisiones de alianzas (se descuentan del saldo que se muestra)
+    Remisiones.init(_rol);
+    Remisiones.pullRemote().then(remisionesRefrescarVistas);
+
     // Fecha del saldo y aviso de informe nuevo en Drive (sin bloquear el arranque)
     Saldo.cargar().then(() => { if (_rol === 'admin') Saldo.revisar(); });
 
@@ -420,6 +424,7 @@ const App = (() => {
     if (tabs[2]) tabs[2].style.display = isAliado ? 'none' : '';
     if (tabs[3]) tabs[3].style.display = isAliado ? 'none' : ''; // aliado no ve Pedidos
     if (tabs[4]) tabs[4].style.display = isAliado ? 'none' : ''; // ni Por pedir
+    if (tabs[5]) tabs[5].style.display = rol === 'admin' ? '' : 'none'; // Remisiones: solo admin
     const btnDrive = document.getElementById('btn-drive-saldo');
     if (btnDrive) btnDrive.style.display = rol === 'admin' ? '' : 'none';
     // Ocultar botón de sincronización manual para aliados (solo lectura)

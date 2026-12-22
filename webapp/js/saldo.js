@@ -48,6 +48,8 @@ const Saldo = (() => {
   }
 
   function pintar() {
+    // El disponible depende de la fecha del saldo
+    if (typeof remisionesRefrescarVistas === 'function') remisionesRefrescarVistas();
     const x = texto();
     document.querySelectorAll('[data-saldo-fecha]').forEach(el => {
       el.textContent = (x.viejo ? '⚠️ ' : '🕒 ') + x.t;
@@ -170,7 +172,9 @@ const Saldo = (() => {
     } catch(e) {}
   }
 
-  pintar();
+  function fileDate() { return _info?.fileDate || null; }
 
-  return { cargar, registrar, pintar, texto, actualizar, revisar };
+  setTimeout(pintar, 0); // cuando "Saldo" ya existe
+
+  return { cargar, registrar, pintar, texto, actualizar, revisar, fileDate };
 })();

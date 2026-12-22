@@ -43,7 +43,7 @@ function buscarProducto(q) {
         ${(p.precio3||0)>0?`<button style="${btnStyle(false)}" onclick="event.stopPropagation();addFromCatalog(${p.id},'precio3')">＋ P3 · ${fCOP(p.precio3)}</button>`:''}
         <span style="font-size:10px;background:#f0f4ff;border-radius:4px;padding:2px 6px;font-weight:700;color:#3b5bdb;">IVA ${p.iva||0}%</span>
         <span style="font-size:10px;background:#fff3e8;border-radius:4px;padding:2px 6px;color:#c0692a;">💰 ${fCOP(p.costo||0)}</span>
-        <span style="font-size:10px;background:#f0fdf4;border-radius:4px;padding:2px 6px;color:var(--success);">Saldo: ${p.saldo||0}</span>
+        <span style="font-size:10px;background:#f0fdf4;border-radius:4px;padding:2px 6px;color:var(--success);">${Remisiones.reservas(p).total ? `Disp: ${Remisiones.disponible(p)} (${Remisiones.reservas(p).total} en rem.)` : `Saldo: ${p.saldo||0}`}</span>
       </div>
     </div>`).join('');
   el.classList.add('visible');
@@ -599,6 +599,36 @@ function consultaBuscar(q) {
   if (res.length) requestAnimationFrame(() => consultaMostrarDetalle(res[0], listEl.firstChild, true));
 }
 
+// Cuadro de saldo: descuenta lo que está en remisión con alianzas
+function consultaPintarSaldo() {
+  const el = document.getElementById('consulta-saldo-tile');
+  if (!el || !_consultaSelected) return;
+  const p = Catalog.getById(_consultaSelected.id) || _consultaSelected;
+  const esAliado = typeof App !== 'undefined' && App.getRol() === 'aliado';
+  const res = Remisiones.reservas(p);
+  const disp = (p.saldo || 0) - res.total;
+  const verDetalle = res.total > 0 && !esAliado;
+  const fecha = Saldo.texto();
+  el.style.background  = disp > 0 ? 'var(--success-bg)' : disp < 0 ? '#fef2f2' : '';
+  el.style.borderColor = disp > 0 ? '#a8e6c5' : disp < 0 ? '#fecaca' : '';
+  el.innerHTML = `
+    <div class="consulta-tile-label">📦 ${verDetalle ? 'Disponible' : 'Saldo'} en bodega</div>
+    <div class="consulta-tile-value" style="${disp > 0 ? 'color:var(--success);' : disp < 0 ? 'color:var(--danger);' : ''}">${disp}</div>
+    <div class="consulta-tile-sub">${disp > 0 ? 'Unidades disponibles' : disp < 0 ? '⚠️ Hay más en remisión que en el saldo' : 'Sin stock disponible'}</div>
+    ${verDetalle ? `<div class="consulta-tile-sub" style="font-weight:700;">Contable ${p.saldo || 0} · En remisión ${res.total}</div>
+    <div class="consulta-tile-sub">${res.detalle.map(d => `${escH(d.numero)}: ${d.cant}`).join(' · ')}</div>` : ''}
+    <div class="consulta-tile-sub" style="color:${fecha.viejo ? '#b45309' : 'var(--muted)'};">${fecha.viejo ? '⚠️' : '🕒'} ${escH(fecha.t)}</div>`;
+}
+
+// Se llama cuando cambian las remisiones o la fecha del saldo
+function remisionesRefrescarVistas() {
+  if (typeof Remisiones === 'undefined') return;
+  Remisiones.invalidar();
+  consultaPintarSaldo();
+  if (typeof renderRemisiones === 'function' &&
+      document.getElementById('panel-remisiones')?.classList.contains('active')) renderRemisiones();
+}
+
 // autoSelect=true cuando se llama automáticamente al buscar (no hace scroll)
 // autoSelect=false cuando el usuario hace clic manualmente (sí hace scroll)
 function consultaMostrarDetalle(p, itemEl, autoSelect = false) {
@@ -651,12 +681,7 @@ function consultaMostrarDetalle(p, itemEl, autoSelect = false) {
           <div class="consulta-tile-value">${fCOP(p.precio||0)}</div>
           <div class="consulta-tile-sub">Precio de venta estándar</div>
         </div>
-        <div class="consulta-tile" style="${(p.saldo||0) > 0 ? 'background:var(--success-bg);border-color:#a8e6c5;' : ''}">
-          <div class="consulta-tile-label">📦 Saldo en bodega</div>
-          <div class="consulta-tile-value" style="${(p.saldo||0) > 0 ? 'color:var(--success);' : ''}">${p.saldo||0}</div>
-          <div class="consulta-tile-sub">${(p.saldo||0) > 0 ? 'Unidades disponibles' : 'Sin stock registrado'}</div>
-          <div class="consulta-tile-sub" data-saldo-fecha></div>
-        </div>
+        <div class="consulta-tile" id="consulta-saldo-tile"></div>
         ${!isAliado ? `<div class="consulta-tile" style="grid-column:span 2;">
           <div class="consulta-tile-label">🏷️ Marca / Referencia</div>
           <div class="consulta-tile-value" style="font-size:15px;">${escH(p.marca||'—')}</div>
@@ -713,7 +738,7 @@ function consultaMostrarDetalle(p, itemEl, autoSelect = false) {
         </div>
       </div>
     </div>`;
-  Saldo.pintar();
+  Saldo.pintar(); // también llena el cuadro de saldo
 
   // Cargar imagen con autenticación Drive y habilitar clic para ampliar
   if (p.imageUrl || p.driveFileId) {

@@ -87,6 +87,7 @@
   <div class="tab" onclick="switchTab('catalogo')">📦 Catálogo</div>
   <div class="tab" onclick="switchTab('pedidos')">🛒 Pedidos</div>
   <div class="tab" onclick="switchTab('restock')">📥 Por pedir</div>
+  <div class="tab" onclick="switchTab('remisiones')" style="display:none;">🧾 Remisiones</div>
 </div>
 
 <div id="saldo-aviso" style="display:none;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;padding:10px 14px;background:#fff7ed;border-bottom:1px solid #fed7aa;font-size:13px;">
@@ -385,6 +386,129 @@
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
         <button class="btn btn-sm" onclick="cerrarRestock()">Cancelar</button>
         <button class="btn btn-sm btn-primary" onclick="guardarRestock()">Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ PANEL: REMISIONES DE ALIANZAS (solo admin) ══════════════════ -->
+<div id="panel-remisiones" class="panel">
+<div class="container" style="max-width:1000px;padding-top:8px;">
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+    <input type="text" id="rem-search" placeholder="Buscar por número, alianza o producto…" oninput="renderRemisiones()"
+      style="flex:1;min-width:200px;padding:8px 14px;border:1px solid var(--border);border-radius:8px;font-size:13px;font-family:inherit;">
+    <select id="rem-f-alianza" onchange="renderRemisiones()" style="padding:8px 12px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:#fff;"></select>
+    <select id="rem-f-estado" onchange="renderRemisiones()" style="padding:8px 12px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:#fff;">
+      <option value="ABIERTAS">Pendientes</option>
+      <option value="CERRADA">Cerradas</option>
+      <option value="ANULADA">Anuladas</option>
+      <option value="">Todas</option>
+    </select>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:14px;">
+    <span id="rem-count" style="font-size:12px;color:var(--muted);"></span>
+    <span style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn btn-sm btn-primary" onclick="abrirRemision()">+ Nueva remisión</button>
+      <button class="btn btn-sm btn-outline" onclick="abrirAlianzas()">👥 Alianzas</button>
+      <label class="btn btn-sm btn-outline" style="cursor:pointer;margin:0;">
+        ⬆️ Importar Excel
+        <input type="file" accept=".xlsx,.xls" multiple style="display:none;" onchange="remImportarArchivos(event)">
+      </label>
+    </span>
+  </div>
+  <div id="rem-list"></div>
+</div>
+</div>
+
+<div class="modal-overlay" id="modal-alianzas">
+  <div class="modal-box" style="max-width:560px;width:96vw;max-height:92vh;overflow-y:auto;">
+    <div class="modal-header"><span>👥 Alianzas</span><button class="modal-close" onclick="cerrarRemModal('modal-alianzas')">✕</button></div>
+    <div style="padding:14px 20px 20px;">
+      <div id="al-list"></div>
+      <div id="al-form-title" style="font-weight:700;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin:16px 0 10px;">Nueva alianza</div>
+      <input type="hidden" id="al-id">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div class="form-group" style="grid-column:1/-1;"><label>Cliente / Alianza *</label><input type="text" id="al-nombre"/></div>
+        <div class="form-group"><label>Prefijo *</label><input type="text" id="al-prefijo" placeholder="Ej: BLD" maxlength="6" style="text-transform:uppercase;"/></div>
+        <div class="form-group"><label>ID / NIT</label><input type="text" id="al-nit"/></div>
+        <div class="form-group"><label>Dirección</label><input type="text" id="al-direccion"/></div>
+        <div class="form-group"><label>Teléfono</label><input type="tel" id="al-telefono"/></div>
+        <div class="form-group" style="grid-column:1/-1;"><label>Correo</label><input type="email" id="al-correo"/></div>
+        <div class="form-group"><label>Lista de precios</label>
+          <select id="al-lista"><option value="3">Precio 3 — Aliados</option><option value="2">Precio 2 — Clientes</option><option value="1">Precio 1 — Normal</option></select></div>
+        <div class="form-group"><label>Siguiente N° (opcional)</label><input type="number" id="al-siguiente" min="1" placeholder="Automático"/></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+        <button class="btn btn-sm btn-outline" onclick="remEditarAlianza('')">Limpiar</button>
+        <button class="btn btn-sm btn-primary" onclick="guardarAlianza()">Guardar alianza</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-remision">
+  <div class="modal-box" style="max-width:720px;width:96vw;max-height:92vh;overflow-y:auto;">
+    <div class="modal-header"><span id="rm-title">Nueva remisión</span><button class="modal-close" onclick="cerrarRemModal('modal-remision')">✕</button></div>
+    <div style="padding:14px 20px 20px;">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;">
+        <div class="form-group" style="grid-column:1/-1;"><label>Alianza *</label>
+          <div style="display:flex;gap:8px;"><select id="rm-alianza" onchange="remCambiarAlianza()" style="flex:1;min-width:0;"></select>
+          <button class="btn btn-sm btn-outline" onclick="abrirAlianzas()">+ Alianza</button></div>
+          <span id="rm-lista" style="font-size:11px;color:var(--muted);"></span></div>
+        <div class="form-group"><label>Número (<span id="rm-prefijo">—</span>)</label><input type="number" id="rm-numero" min="1"/></div>
+        <div class="form-group"><label>Fecha *</label><input type="date" id="rm-fecha"/></div>
+        <div class="form-group"><label>Vence</label><input type="date" id="rm-vence"/></div>
+      </div>
+      <div class="form-group" style="margin-top:12px;">
+        <label>Agregar del catálogo</label>
+        <input type="text" id="rm-buscar" placeholder="Nombre, referencia o marca…" oninput="remBuscar(this.value)" autocomplete="off"/>
+        <div id="rm-resultados"></div>
+      </div>
+      <div id="rm-items" style="margin-top:10px;"></div>
+      <div id="rm-total" style="text-align:right;font-weight:800;margin-top:8px;"></div>
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:10px;margin-top:10px;">
+        <div class="form-group"><label>Abono</label><input type="number" id="rm-abono" min="0" placeholder="0"/></div>
+        <div class="form-group"><label>Notas internas</label><input type="text" id="rm-notas"/></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+        <button class="btn btn-sm btn-outline" onclick="cerrarRemModal('modal-remision')">Cancelar</button>
+        <button class="btn btn-sm btn-primary" onclick="guardarRemision()">Guardar remisión</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-remmov">
+  <div class="modal-box" style="max-width:560px;width:96vw;max-height:92vh;overflow-y:auto;">
+    <div class="modal-header"><span id="mv-title"></span><button class="modal-close" onclick="cerrarRemModal('modal-remmov')">✕</button></div>
+    <div style="padding:14px 20px 20px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div class="form-group"><label>Fecha *</label><input type="date" id="mv-fecha"/></div>
+        <div class="form-group" id="mv-factura-wrap"><label>N° de factura</label><input type="text" id="mv-factura"/></div>
+      </div>
+      <div style="display:flex;gap:8px;margin:10px 0 4px;">
+        <button class="btn btn-sm btn-outline" onclick="remMovTodo(true)">Todo</button>
+        <button class="btn btn-sm btn-outline" onclick="remMovTodo(false)">Nada</button>
+      </div>
+      <div id="mv-items"></div>
+      <div id="mv-total" style="text-align:right;font-weight:800;margin-top:8px;"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+        <button class="btn btn-sm btn-outline" onclick="cerrarRemModal('modal-remmov')">Cancelar</button>
+        <button class="btn btn-sm btn-primary" onclick="guardarRemMov()">Registrar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-remimport">
+  <div class="modal-box" style="max-width:620px;width:96vw;max-height:92vh;overflow-y:auto;">
+    <div class="modal-header"><span>⬆️ Remisiones encontradas</span><button class="modal-close" onclick="cerrarRemModal('modal-remimport')">✕</button></div>
+    <div style="padding:14px 20px 20px;">
+      <div style="font-size:12px;color:var(--muted);">Compara los totales con tus PDF antes de cargar.</div>
+      <div id="imp-list"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+        <button class="btn btn-sm btn-outline" onclick="cerrarRemModal('modal-remimport')">Cancelar</button>
+        <button class="btn btn-sm btn-primary" onclick="remConfirmarImport()">Cargar marcadas</button>
       </div>
     </div>
   </div>
@@ -877,6 +1001,9 @@
 <script src="./js/orders.js"></script>
 <script src="./js/restock.js"></script>
 <script src="./js/saldo.js"></script>
+<script src="./js/remisiones.js"></script>
+<script src="./js/remisiones-ui.js"></script>
+<script src="./js/remisiones-import.js"></script>
 <script src="./js/app.js"></script>
 
 <!-- ══ MODAL: ESCÁNER DE CÓDIGO DE BARRAS ══════════════════════════ -->

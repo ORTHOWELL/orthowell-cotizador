@@ -351,6 +351,10 @@ const Sync = (() => {
           renderCatalog(document.getElementById('cat-search')?.value || '');
         }
         if (typeof Saldo !== 'undefined') await Saldo.cargar();
+        if (typeof Remisiones !== 'undefined') {
+          await Remisiones.pullRemote();
+          remisionesRefrescarVistas();
+        }
       } catch(e) {} finally { _isSyncing = false; }
     }, CONFIG.AUTO_SYNC_INTERVAL);
   }
@@ -364,6 +368,7 @@ const Sync = (() => {
     _isSyncing = true;
     try {
       setSyncStatus('syncing', 'Sincronizando...');
+      if (typeof Remisiones !== 'undefined') Remisiones.pullRemote().then(remisionesRefrescarVistas);
       const remote = await loadFromSheets(); // ya maneja 403/429 sin lanzar
       const local = Catalog.getAll ? Catalog.getAll() : [];
 
@@ -738,6 +743,43 @@ const Sync = (() => {
     if (!r.ok) throw new Error('estado ' + r.status);
   }
 
+  // ── REGISTROS POR FILA (alianzas y remisiones) ───────────────────
+  // Devuelve null si la hoja aún no existe
+  async function loadRecords(sheet) {
+    const token = await Auth.ensureToken();
+    const r = await fetch(`${SHEETS_BASE}/${CONFIG.SPREADSHEET_ID}/values/${sheet}!A:B`,
+      { headers: { Authorization: 'Bearer ' + token } });
+    if (r.status === 400 || r.status === 404) return null;
+    if (!r.ok) throw new Error(sheet + ' ' + r.status);
+    return ((await r.json()).values || [])
+      .filter(row => row[0] && row[0] !== 'ID' && row[1])
+      .map(row => { try { return JSON.parse(row[1]); } catch(e) { return null; } })
+      .filter(Boolean);
+  }
+
+  // Actualiza solo la fila del registro (o la agrega al final)
+  async function saveRecord(sheet, obj) {
+    const token = await Auth.ensureToken();
+    const H = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
+    const base = `${SHEETS_BASE}/${CONFIG.SPREADSHEET_ID}`;
+    let r = await fetch(`${base}/values/${sheet}!A:A`, { headers: H });
+    if (r.status === 400) {
+      await fetch(`${base}:batchUpdate`, { method: 'POST', headers: H,
+        body: JSON.stringify({ requests: [{ addSheet: { properties: { title: sheet } } }] }) });
+      r = await fetch(`${base}/values/${sheet}!A1:B1?valueInputOption=RAW`,
+        { method: 'PUT', headers: H, body: JSON.stringify({ values: [['ID', 'DATOS']] }) });
+      if (!r.ok) throw new Error(sheet + ' crear ' + r.status);
+      r = await fetch(`${base}/values/${sheet}!A:A`, { headers: H });
+    }
+    if (!r.ok) throw new Error(sheet + ' ' + r.status);
+    const idx = ((await r.json()).values || []).findIndex(row => row[0] === obj.id);
+    const body = JSON.stringify({ values: [[obj.id, JSON.stringify(obj)]] });
+    const w = idx >= 0
+      ? await fetch(`${base}/values/${sheet}!A${idx + 1}:B${idx + 1}?valueInputOption=RAW`, { method: 'PUT', headers: H, body })
+      : await fetch(`${base}/values/${sheet}!A1:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, { method: 'POST', headers: H, body });
+    if (!w.ok) throw new Error(sheet + ' guardar ' + w.status);
+  }
+
   // ── COTIZACIONES ─────────────────────────────────────────────────
   async function loadCotizaciones() {
     if (CONFIG.SPREADSHEET_ID.startsWith('TODO')) return [];
@@ -824,6 +866,8 @@ const Sync = (() => {
     saveOrder,
     deleteOrder,
     loadRestock,
+    loadRecords,
+    saveRecord,
     loadSaldoInfo,
     saveSaldoInfo,
     saveRestock,

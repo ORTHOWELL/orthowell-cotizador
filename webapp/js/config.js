@@ -26,6 +26,8 @@ const CONFIG = {
   ORDERS_SHEET:  'Pedidos',
   RESTOCK_SHEET: 'Reposicion',
   STATE_SHEET:   'Estado',
+  ALLIES_SHEET:  'Alianzas',
+  REMISSIONS_SHEET: 'Remisiones',
   COTS_SHEET:    'Cotizaciones',
 
   // ─── GOOGLE DRIVE ───────────────────────────────────────────

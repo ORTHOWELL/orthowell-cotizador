@@ -271,7 +271,7 @@ function restockAgregarRapido(id) {
   Restock.add({
     catalogId: p.id, nombre: p.nombre, ref: p.ref || '', marca: p.marca || '',
     proveedor: prev ? prev.proveedor : '', cant: 1,
-    urgencia: (p.saldo || 0) > 0 ? 'POCAS' : 'AGOTADO',
+    urgencia: Remisiones.disponible(p) > 0 ? 'POCAS' : 'AGOTADO',
   }, _rpUser());
   toast('📥 Agregado a «Por pedir»', 'success');
 }

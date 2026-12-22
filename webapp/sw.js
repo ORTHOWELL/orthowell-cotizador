@@ -7,7 +7,7 @@
  *   - Google APIs → Network-only (requieren auth token)
  */
 
-const CACHE_NAME   = 'orthowell-v5.27';
+const CACHE_NAME   = 'orthowell-v5.28';
 const CDN_CACHE    = 'orthowell-cdn-v2.6';
 const IMAGES_CACHE = 'orthowell-images-v2.9';
 
@@ -24,6 +24,9 @@ const STATIC_ASSETS = [
   './js/orders.js',
   './js/restock.js',
   './js/saldo.js',
+  './js/remisiones.js',
+  './js/remisiones-ui.js',
+  './js/remisiones-import.js',
   './js/app.js',
   './oauth-callback.html',
   './manifest.json',
