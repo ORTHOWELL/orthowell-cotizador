@@ -186,6 +186,18 @@ const Auth = (() => {
   const READ_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
   let _readToken = null;
   let _readExpiry = 0;
+  let _elegirCuenta = false;   // la próxima vez mostrar el selector de cuentas
+  // El informe puede estar en el Drive de otra cuenta distinta a la de la app
+  const DRIVE_EMAIL_KEY = 'ow_drive_email';
+
+  function cambiarCuentaDrive() {
+    _readToken = null; _readExpiry = 0; _elegirCuenta = true;
+    localStorage.removeItem(DRIVE_EMAIL_KEY);
+  }
+
+  function recordarCuentaDrive(email) {
+    if (email) localStorage.setItem(DRIVE_EMAIL_KEY, email);
+  }
 
   function _keepReadToken(data) {
     _readToken = data.access_token;
@@ -197,7 +209,8 @@ const Auth = (() => {
   function getReadToken(interactive = false) {
     if (_readToken && Date.now() < _readExpiry) return Promise.resolve(_readToken);
     if (!_userInfo?.email) return Promise.reject(new Error('no_user'));
-    if (!interactive) return _iframeToken(READ_SCOPE).then(_keepReadToken);
+    const hint = localStorage.getItem(DRIVE_EMAIL_KEY) || _userInfo.email;
+    if (!interactive) return _iframeToken(READ_SCOPE, hint).then(_keepReadToken);
     return new Promise((resolve, reject) => {
       const client = google.accounts.oauth2.initTokenClient({
         client_id: CONFIG.GOOGLE_CLIENT_ID,
@@ -206,15 +219,16 @@ const Auth = (() => {
           if (resp.error) return reject(new Error(resp.error));
           if (!google.accounts.oauth2.hasGrantedAllScopes(resp, READ_SCOPE))
             return reject(new Error('permiso_no_concedido'));
+          _elegirCuenta = false;
           resolve(_keepReadToken(resp));
         },
         error_callback: () => reject(new Error('popup_cerrado')),
       });
-      client.requestAccessToken({ prompt: '', hint: _userInfo.email });
+      client.requestAccessToken(_elegirCuenta ? { prompt: 'select_account' } : { prompt: '', hint });
     });
   }
 
-  async function _iframeToken(scope) {
+  async function _iframeToken(scope, hint) {
     if (!_userInfo?.email) throw new Error('no_user');
 
     const base = location.origin + location.pathname.replace(/\/[^/]*$/, '/');
@@ -226,7 +240,7 @@ const Auth = (() => {
       response_type: 'token',
       scope,
       prompt:        'none',
-      login_hint:    _userInfo.email,
+      login_hint:    hint || _userInfo.email,
     });
 
     return new Promise((resolve, reject) => {
@@ -424,6 +438,8 @@ const Auth = (() => {
     getToken: () => _token,
     ensureToken,
     getReadToken,
+    cambiarCuentaDrive,
+    recordarCuentaDrive,
     getUser: () => _userInfo,
     isAuthenticated: () => !!_token && Date.now() < _tokenExpiry,
   };

@@ -64,22 +64,52 @@ const Saldo = (() => {
   }
 
   async function _buscar(q, extra, token) {
-    const p = new URLSearchParams({ q, fields: 'files(id,name,modifiedTime)', pageSize: '100', ...extra });
+    const p = new URLSearchParams({ q, fields: 'files(id,name,modifiedTime)', pageSize: '1000', ...extra });
     return (await (await _drive('?' + p, token)).json()).files || [];
   }
 
-  // Excel más reciente dentro de Mi unidad / CONFIG.DRIVE_REPORTS_PATH
-  async function _ultimoInforme(token) {
-    let parent = 'root';
-    for (const nombre of CONFIG.DRIVE_REPORTS_PATH) {
-      const carpetas = await _buscar(
-        `name='${nombre.replace(/'/g, "\\'")}' and mimeType='application/vnd.google-apps.folder' and '${parent}' in parents and trashed=false`,
-        {}, token);
-      if (!carpetas.length) throw new Error('sin_carpeta');
-      parent = carpetas[0].id;
+  const CARPETA = 'application/vnd.google-apps.folder';
+  const ATAJO   = 'application/vnd.google-apps.shortcut';
+  const _norm = s => s.trim().replace(/\s+/g, ' ').toUpperCase();
+
+  // Subcarpeta por nombre (sin distinguir mayúsculas ni espacios), también accesos directos
+  async function _subcarpeta(parent, nombre, token) {
+    const items = await _buscar(
+      `'${parent}' in parents and (mimeType='${CARPETA}' or mimeType='${ATAJO}') and trashed=false`,
+      { fields: 'files(id,name,shortcutDetails)' }, token);
+    const f = items.find(x => _norm(x.name) === _norm(nombre));
+    return f ? (f.shortcutDetails?.targetId || f.id) : null;
+  }
+
+  // Primero en Mi unidad; si no está ahí, en cualquier carpeta visible con ese nombre
+  async function _carpetaInformes(token) {
+    const [primera, ...resto] = CONFIG.DRIVE_REPORTS_PATH;
+    const enRaiz = await _subcarpeta('root', primera, token);
+    const candidatas = enRaiz ? [enRaiz] : (await _buscar(
+      `name='${primera.replace(/'/g, "\\'")}' and mimeType='${CARPETA}' and trashed=false`, {}, token)).map(f => f.id);
+    for (let id of candidatas) {
+      for (const nombre of resto) {
+        id = await _subcarpeta(id, nombre, token);
+        if (!id) break;
+      }
+      if (id) return id;
     }
-    const files = await _buscar(`'${parent}' in parents and trashed=false`, { orderBy: 'modifiedTime desc' }, token);
+    throw new Error('sin_carpeta');
+  }
+
+  // Excel más reciente de la carpeta de informes
+  async function _ultimoInforme(token) {
+    const carpeta = await _carpetaInformes(token);
+    const files = await _buscar(`'${carpeta}' in parents and trashed=false`, { orderBy: 'modifiedTime desc' }, token);
     return files.find(f => /\.xlsx?$/i.test(f.name) && !f.name.startsWith('~$')) || null;
+  }
+
+  async function _emailDrive(token) {
+    try {
+      const r = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)',
+        { headers: { Authorization: 'Bearer ' + token } });
+      return (await r.json()).user?.emailAddress || '';
+    } catch(e) { return ''; }
   }
 
   function _ruta() { return 'Mi unidad / ' + CONFIG.DRIVE_REPORTS_PATH.join(' / '); }
@@ -88,7 +118,6 @@ const Saldo = (() => {
     const m = e?.message || '';
     if (m === 'popup_cerrado' || m === 'access_denied' || m === 'permiso_no_concedido')
       return 'No se concedió el permiso de lectura de Drive';
-    if (m === 'sin_carpeta') return `No encontré la carpeta ${_ruta()} en tu Drive`;
     if (m === 'drive_401' || m === 'drive_403') return 'Drive negó el acceso: revisa el permiso en Google Cloud';
     return 'No se pudo actualizar: ' + m;
   }
@@ -98,10 +127,13 @@ const Saldo = (() => {
     if (_busy) return;
     _busy = true;
     const permiso = Auth.getReadToken(true); // antes de cualquier await
+    let email = '';
     try {
       const token = await permiso;
+      email = await _emailDrive(token);
       toast('Buscando el informe en Drive…');
       const f = await _ultimoInforme(token);
+      Auth.recordarCuentaDrive(email);
       if (!f) { toast(`No hay archivos Excel en ${_ruta()}`, 'error'); return; }
       const repetido = _info?.fileId === f.id && _info?.fileDate === f.modifiedTime;
       const anterior = !repetido && _info?.fileDate && f.modifiedTime < _info.fileDate;
@@ -111,7 +143,11 @@ const Saldo = (() => {
       const buf = await (await _drive(`/${f.id}?alt=media`, token)).arrayBuffer();
       await Catalog.importarContableBuffer(buf, { fileName: f.name, fileId: f.id, fileDate: f.modifiedTime });
     } catch(e) {
-      toast(_mensaje(e), 'error');
+      if (e?.message === 'sin_carpeta') {
+        // Lo más probable es que la carpeta esté en otra cuenta: permitir elegirla
+        Auth.cambiarCuentaDrive();
+        alert(`No encontré la carpeta ${_ruta()} en el Drive de ${email || 'la cuenta elegida'}.\n\nToca otra vez «Actualizar desde Drive» y elige la cuenta donde está la carpeta.`);
+      } else toast(_mensaje(e), 'error');
     } finally {
       _busy = false;
     }
