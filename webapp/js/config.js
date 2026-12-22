@@ -25,6 +25,7 @@ const CONFIG = {
   PROFILES_SHEET:'Perfiles',
   ORDERS_SHEET:  'Pedidos',
   RESTOCK_SHEET: 'Reposicion',
+  STATE_SHEET:   'Estado',
   COTS_SHEET:    'Cotizaciones',
 
   // ─── GOOGLE DRIVE ───────────────────────────────────────────
@@ -57,6 +58,9 @@ const CONFIG = {
     'https://www.googleapis.com/auth/spreadsheets',
     'https://www.googleapis.com/auth/drive.file',
   ].join(' '),
+
+  // Carpeta de Mi unidad donde se guarda el informe contable (precios y saldos)
+  DRIVE_REPORTS_PATH: ['IA PIPE', 'INFORMES'],
 
   // Columnas del Sheet (orden fijo — no cambiar)
   SHEET_COLUMNS: ['ID','REF','NOMBRE','MARCA','PRECIO1','PRECIO2','PRECIO3','COSTO','IVA','SALDO','IMAGE_URL','DRIVE_FILE_ID'],

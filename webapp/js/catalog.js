@@ -572,14 +572,18 @@ const Catalog = (() => {
   }
 
   // ── IMPORT SISTEMA CONTABLE ──────────────────────────────────────
-  function importarSistemaContable(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    e.target.value = '';
-    const reader = new FileReader();
-    reader.onload = ev => {
-      try {
-        const wb = XLSX.read(ev.target.result, {type:'array'});
+  // Convierte una celda de Excel a número conservando el signo (-3, 3-, (3))
+  function _toNum(v) {
+    if (typeof v === 'number') return v;
+    const s = String(v ?? '').trim();
+    const n = parseFloat(s.replace(/[^0-9.]/g, ''));
+    if (isNaN(n)) return 0;
+    return /^[^0-9]*-|-$|^\(.*\)$/.test(s) ? -n : n;
+  }
+
+  // Aplica el informe contable al catálogo en memoria. Lanza Error si no sirve.
+  function _aplicarContable(buffer) {
+        const wb = XLSX.read(buffer, {type:'array'});
         const ws = wb.Sheets[wb.SheetNames[0]];
         const rows = XLSX.utils.sheet_to_json(ws, {header:1, defval:''});
 
@@ -589,7 +593,7 @@ const Catalog = (() => {
             headerRow = i; break;
           }
         }
-        if (headerRow < 0) { toast('No se reconoció el formato del sistema contable', 'error'); return; }
+        if (headerRow < 0) throw new Error('No se reconoció el formato del sistema contable');
 
         const hdr = rows[headerRow].map(c => String(c).toUpperCase().trim());
         const I = {
@@ -603,9 +607,10 @@ const Catalog = (() => {
           SALDO:  hdr.findIndex(h => h === 'SALDO'),
           COSTO:  hdr.findIndex(h => h === 'COSTO'),
         };
-        if (I.NOMBRE < 0) { toast('No se encontró columna DETALLE', 'error'); return; }
+        if (I.NOMBRE < 0) throw new Error('No se encontró columna DETALLE');
+        if (I.SALDO < 0) throw new Error('No se encontró columna SALDO');
 
-        const num = v => { const n = parseFloat(String(v).replace(/[^0-9.]/g,'')); return isNaN(n) ? 0 : n; };
+        const num = _toNum;
         const str = v => String(v || '').trim();
         const refsSeen = new Set(_catalog.map(p => (p.ref||'').toUpperCase()));
         let updated = 0, added = 0, skipped = 0;
@@ -637,13 +642,36 @@ const Catalog = (() => {
             added++;
           }
         }
-        _saveCache();
-        _syncSave();
-        renderCatalog(document.getElementById('cat-search')?.value || '');
-        toast(`✅ ${updated} actualizados · ${added} nuevos · ${skipped} omitidos`, 'success');
-      } catch(err) { toast('Error: ' + err.message, 'error'); }
-    };
-    reader.readAsArrayBuffer(file);
+        if (!updated && !added) throw new Error('El archivo no tiene productos para actualizar');
+        return { updated, added, skipped };
+  }
+
+  // meta = { fileName, fileId, fileDate }: identifica el informe y su fecha
+  async function importarContableBuffer(buffer, meta) {
+    const r = _aplicarContable(buffer);
+    _saveCache();
+    renderCatalog(document.getElementById('cat-search')?.value || '');
+    clearTimeout(_syncTimer);
+    let guardado = false;
+    try { guardado = await Sync.saveCatalogToSheets(_catalog); } catch(e) {}
+    if (!guardado) {
+      toast('Actualizado solo en este equipo: no se pudo guardar en Sheets. Repite la actualización.', 'error');
+      return;
+    }
+    try { await Saldo.registrar(meta); }
+    catch(e) { toast('Saldos guardados, pero no la fecha del informe', 'error'); return; }
+    toast(`✅ ${r.updated} actualizados · ${r.added} nuevos · ${r.skipped} omitidos`, 'success');
+  }
+
+  async function importarSistemaContable(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    e.target.value = '';
+    try {
+      await importarContableBuffer(await file.arrayBuffer(), {
+        fileName: file.name, fileId: '', fileDate: new Date(file.lastModified).toISOString(),
+      });
+    } catch(err) { toast('Error: ' + err.message, 'error'); }
   }
 
   // ── IMPORT EXCEL GENÉRICO ────────────────────────────────────────
@@ -677,14 +705,14 @@ const Catalog = (() => {
         rows.slice(1).forEach(row => {
           const nombre = String(row[iNombre]||'').trim();
           if (!nombre) return;
-          const precio = parseFloat(String(row[iPrecio >= 0 ? iPrecio : -1]||'0').replace(/[^0-9.]/g,'')) || 0;
+          const precio = _toNum(row[iPrecio >= 0 ? iPrecio : -1]);
           let ref = String(row[iRef >= 0 ? iRef : -1]||'').trim().toUpperCase().replace(/[^A-Z0-9\-]/g,'');
 
           const existing = ref
             ? _catalog.find(p => p.ref === ref)
             : _catalog.find(p => p.nombre.toUpperCase() === nombre.toUpperCase());
 
-          const _nv = i => i >= 0 ? (parseFloat(String(row[i]||'').replace(/[^0-9.]/g,''))||0) : 0;
+          const _nv = i => i >= 0 ? _toNum(row[i]) : 0;
           if (existing) {
             existing.precio  = precio || existing.precio;
             existing.costo   = _nv(iCosto)   || existing.costo;
@@ -971,6 +999,7 @@ const Catalog = (() => {
     loadImage: _loadDriveImg,
     fetchFullImage: _fetchDriveBlob,
     importarSistemaContable,
+    importarContableBuffer,
     importarExcel,
     exportarExcel,
     importarZIP,

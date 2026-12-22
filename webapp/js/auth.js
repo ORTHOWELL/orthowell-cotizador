@@ -172,6 +172,49 @@ const Auth = (() => {
   }
 
   async function _doSilentRenewIframe() {
+    const data = await _iframeToken(CONFIG.GOOGLE_SCOPES);
+    _token = data.access_token;
+    _tokenExpiry = Date.now() + (parseInt(data.expires_in || '3600') - 60) * 1000;
+    localStorage.setItem('ow_token', _token);
+    localStorage.setItem('ow_token_exp', _tokenExpiry.toString());
+    _onTokenRefreshed();
+    return _token;
+  }
+
+  // ── PERMISO DE LECTURA DE DRIVE (solo para los informes contables) ──
+  // Token aparte, solo en memoria: se pide únicamente a quien usa la función.
+  const READ_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
+  let _readToken = null;
+  let _readExpiry = 0;
+
+  function _keepReadToken(data) {
+    _readToken = data.access_token;
+    _readExpiry = Date.now() + (parseInt(data.expires_in || '3600') - 60) * 1000;
+    return _readToken;
+  }
+
+  // interactive=true debe llamarse directamente desde un clic (abre ventana de Google)
+  function getReadToken(interactive = false) {
+    if (_readToken && Date.now() < _readExpiry) return Promise.resolve(_readToken);
+    if (!_userInfo?.email) return Promise.reject(new Error('no_user'));
+    if (!interactive) return _iframeToken(READ_SCOPE).then(_keepReadToken);
+    return new Promise((resolve, reject) => {
+      const client = google.accounts.oauth2.initTokenClient({
+        client_id: CONFIG.GOOGLE_CLIENT_ID,
+        scope: READ_SCOPE,
+        callback: resp => {
+          if (resp.error) return reject(new Error(resp.error));
+          if (!google.accounts.oauth2.hasGrantedAllScopes(resp, READ_SCOPE))
+            return reject(new Error('permiso_no_concedido'));
+          resolve(_keepReadToken(resp));
+        },
+        error_callback: () => reject(new Error('popup_cerrado')),
+      });
+      client.requestAccessToken({ prompt: '', hint: _userInfo.email });
+    });
+  }
+
+  async function _iframeToken(scope) {
     if (!_userInfo?.email) throw new Error('no_user');
 
     const base = location.origin + location.pathname.replace(/\/[^/]*$/, '/');
@@ -181,7 +224,7 @@ const Auth = (() => {
       client_id:     CONFIG.GOOGLE_CLIENT_ID,
       redirect_uri:  redirectUri,
       response_type: 'token',
-      scope:         CONFIG.GOOGLE_SCOPES,
+      scope,
       prompt:        'none',
       login_hint:    _userInfo.email,
     });
@@ -198,6 +241,7 @@ const Auth = (() => {
 
       function handler(ev) {
         if (ev.origin !== location.origin) return;
+        if (ev.source !== iframe.contentWindow) return; // puede haber dos a la vez
         if (ev.data?.type !== 'ow_oauth_silent') return;
         window.removeEventListener('message', handler);
         clearTimeout(timer);
@@ -208,12 +252,7 @@ const Auth = (() => {
           return;
         }
 
-        _token = ev.data.access_token;
-        _tokenExpiry = Date.now() + (parseInt(ev.data.expires_in || '3600') - 60) * 1000;
-        localStorage.setItem('ow_token', _token);
-        localStorage.setItem('ow_token_exp', _tokenExpiry.toString());
-        _onTokenRefreshed();
-        resolve(_token);
+        resolve(ev.data);
       }
       window.addEventListener('message', handler);
       document.body.appendChild(iframe);
@@ -324,6 +363,7 @@ const Auth = (() => {
     clearTimeout(_renewalTimer);
     if (_token) google.accounts.oauth2.revoke(_token, () => {});
     _token = null; _userInfo = null; _tokenExpiry = 0;
+    _readToken = null; _readExpiry = 0;
     _loginRequested = false; _appReady = false; _tapUsed = false;
     localStorage.removeItem('ow_token');
     localStorage.removeItem('ow_token_exp');
@@ -383,6 +423,7 @@ const Auth = (() => {
     logout,
     getToken: () => _token,
     ensureToken,
+    getReadToken,
     getUser: () => _userInfo,
     isAuthenticated: () => !!_token && Date.now() < _tokenExpiry,
   };

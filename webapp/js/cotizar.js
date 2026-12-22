@@ -655,6 +655,7 @@ function consultaMostrarDetalle(p, itemEl, autoSelect = false) {
           <div class="consulta-tile-label">📦 Saldo en bodega</div>
           <div class="consulta-tile-value" style="${(p.saldo||0) > 0 ? 'color:var(--success);' : ''}">${p.saldo||0}</div>
           <div class="consulta-tile-sub">${(p.saldo||0) > 0 ? 'Unidades disponibles' : 'Sin stock registrado'}</div>
+          <div class="consulta-tile-sub" data-saldo-fecha></div>
         </div>
         ${!isAliado ? `<div class="consulta-tile" style="grid-column:span 2;">
           <div class="consulta-tile-label">🏷️ Marca / Referencia</div>
@@ -712,6 +713,7 @@ function consultaMostrarDetalle(p, itemEl, autoSelect = false) {
         </div>
       </div>
     </div>`;
+  Saldo.pintar();
 
   // Cargar imagen con autenticación Drive y habilitar clic para ampliar
   if (p.imageUrl || p.driveFileId) {

@@ -123,6 +123,7 @@ const Sync = (() => {
         throw new Error(`Sheets write ${r.status}: ${await r.text()}`);
       }
       setSyncStatus('', `✓ ${catalog.length} guardados`);
+      return true;
     } catch(e) {
       console.error('saveCatalogToSheets:', e);
       if (!silent) setSyncStatus('error', 'Error al guardar');
@@ -349,6 +350,7 @@ const Sync = (() => {
           Catalog.setFromRemote(remote);
           renderCatalog(document.getElementById('cat-search')?.value || '');
         }
+        if (typeof Saldo !== 'undefined') await Saldo.cargar();
       } catch(e) {} finally { _isSyncing = false; }
     }, CONFIG.AUTO_SYNC_INTERVAL);
   }
@@ -712,6 +714,30 @@ const Sync = (() => {
     if (!r.ok) throw new Error('restock save ' + r.status);
   }
 
+  // ── FECHA DEL SALDO ──────────────────────────────────────────────
+  async function loadSaldoInfo() {
+    const token = await Auth.ensureToken();
+    const r = await fetch(`${SHEETS_BASE}/${CONFIG.SPREADSHEET_ID}/values/${CONFIG.STATE_SHEET}!A2:B2`,
+      { headers: { Authorization: 'Bearer ' + token } });
+    if (!r.ok) return null; // la hoja aún no existe
+    const row = (await r.json()).values?.[0];
+    return row && row[1] ? JSON.parse(row[1]) : null;
+  }
+
+  async function saveSaldoInfo(info) {
+    const token = await Auth.ensureToken();
+    const H = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
+    await fetch(`${SHEETS_BASE}/${CONFIG.SPREADSHEET_ID}:batchUpdate`, {
+      method: 'POST', headers: H,
+      body: JSON.stringify({ requests: [{ addSheet: { properties: { title: CONFIG.STATE_SHEET } } }] })
+    }).catch(() => {});
+    const r = await fetch(
+      `${SHEETS_BASE}/${CONFIG.SPREADSHEET_ID}/values/${CONFIG.STATE_SHEET}!A1:B2?valueInputOption=RAW`,
+      { method: 'PUT', headers: H,
+        body: JSON.stringify({ values: [['CLAVE', 'VALOR'], ['SALDO', JSON.stringify(info)]] }) });
+    if (!r.ok) throw new Error('estado ' + r.status);
+  }
+
   // ── COTIZACIONES ─────────────────────────────────────────────────
   async function loadCotizaciones() {
     if (CONFIG.SPREADSHEET_ID.startsWith('TODO')) return [];
@@ -798,6 +824,8 @@ const Sync = (() => {
     saveOrder,
     deleteOrder,
     loadRestock,
+    loadSaldoInfo,
+    saveSaldoInfo,
     saveRestock,
     loadCotizaciones,
     saveCotizacion,

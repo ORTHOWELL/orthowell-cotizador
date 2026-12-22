@@ -165,6 +165,9 @@ const App = (() => {
       setSyncStatus('error', 'Usando caché');
     }
 
+    // Fecha del saldo y aviso de informe nuevo en Drive (sin bloquear el arranque)
+    Saldo.cargar().then(() => { if (_rol === 'admin') Saldo.revisar(); });
+
     // Cargar pedidos (solo para admin y vendedor)
     if (_rol !== 'aliado' && typeof Orders !== 'undefined') {
       try {
@@ -417,6 +420,8 @@ const App = (() => {
     if (tabs[2]) tabs[2].style.display = isAliado ? 'none' : '';
     if (tabs[3]) tabs[3].style.display = isAliado ? 'none' : ''; // aliado no ve Pedidos
     if (tabs[4]) tabs[4].style.display = isAliado ? 'none' : ''; // ni Por pedir
+    const btnDrive = document.getElementById('btn-drive-saldo');
+    if (btnDrive) btnDrive.style.display = rol === 'admin' ? '' : 'none';
     // Ocultar botón de sincronización manual para aliados (solo lectura)
     const btnSync = document.getElementById('btn-sync');
     if (btnSync) btnSync.style.display = isAliado ? 'none' : '';
